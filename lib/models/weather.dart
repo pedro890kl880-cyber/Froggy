@@ -12,6 +12,33 @@ extension DayPartName on DayPart {
   String get asset => name;
 }
 
+/// Previsão de um dia futuro (usada nas colunas SEX, SÁB, ...).
+class DailyForecast {
+  final DateTime date;
+  final int weatherCode;
+  final double tempMaxC;
+
+  const DailyForecast({
+    required this.date,
+    required this.weatherCode,
+    required this.tempMaxC,
+  });
+
+  WeatherCondition get condition => conditionFromWmo(weatherCode);
+
+  Map<String, dynamic> toJson() => {
+        'date': date.toIso8601String(),
+        'weatherCode': weatherCode,
+        'tempMaxC': tempMaxC,
+      };
+
+  static DailyForecast fromJson(Map<String, dynamic> json) => DailyForecast(
+        date: DateTime.parse(json['date'] as String),
+        weatherCode: (json['weatherCode'] as num).toInt(),
+        tempMaxC: (json['tempMaxC'] as num).toDouble(),
+      );
+}
+
 class WeatherData {
   final WeatherCondition condition;
   final int weatherCode;
@@ -25,6 +52,9 @@ class WeatherData {
   final int? utcOffsetSeconds;
   final DateTime fetchedAt;
 
+  /// Próximos dias (sem o dia de hoje).
+  final List<DailyForecast> forecast;
+
   const WeatherData({
     required this.condition,
     required this.weatherCode,
@@ -35,6 +65,7 @@ class WeatherData {
     required this.sunset,
     required this.utcOffsetSeconds,
     required this.fetchedAt,
+    this.forecast = const [],
   });
 
   DateTime get localTime {
@@ -70,6 +101,7 @@ class WeatherData {
         'sunset': sunset?.toIso8601String(),
         'utcOffsetSeconds': utcOffsetSeconds,
         'fetchedAt': fetchedAt.toIso8601String(),
+        'forecast': forecast.map((d) => d.toJson()).toList(),
       };
 
   static WeatherData fromJson(Map<String, dynamic> json) => WeatherData(
@@ -82,6 +114,10 @@ class WeatherData {
         sunset: _parseOrNull(json['sunset']),
         utcOffsetSeconds: (json['utcOffsetSeconds'] as num?)?.toInt(),
         fetchedAt: DateTime.parse(json['fetchedAt'] as String),
+        // Dados antigos guardados em cache não têm previsão: lista vazia.
+        forecast: ((json['forecast'] as List?) ?? [])
+            .map((e) => DailyForecast.fromJson(e as Map<String, dynamic>))
+            .toList(),
       );
 
   static DateTime? _parseOrNull(Object? v) =>
