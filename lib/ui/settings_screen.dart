@@ -873,15 +873,10 @@ class _AddLocationScreenState extends State<_AddLocationScreen> {
               ),
             Expanded(
               child: ListView(
-                scrollCacheExtent:
-                    MediaQuery.navigationModeOf(context) ==
-                            NavigationMode.directional
-                        ? const ScrollCacheExtent.viewport(6)
-                        : null,
-                children: [
-                  for (final r in _results)
-                    ListTile(
-                      autofocus: r == _results.first,
+  children: [
+    for (final r in _results)
+      ListTile(
+               autofocus: r == _results.first,
                       title: Text(r.name),
                       subtitle: r.region == null ? null : Text(r.region!),
                       onTap: () {
