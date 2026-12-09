@@ -18,7 +18,8 @@ class WeatherService {
       'daily':
           'weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset',
       'timezone': 'auto',
-      'forecast_days': '1',
+      // Hoje + 2 dias seguintes (as colunas do Nest Hub).
+      'forecast_days': '3',
     });
 
     final resp = await _client.get(uri).timeout(const Duration(seconds: 15));
@@ -44,7 +45,38 @@ class WeatherService {
       sunset: _firstDate(daily?['sunset']),
       utcOffsetSeconds: (body['utc_offset_seconds'] as num?)?.toInt(),
       fetchedAt: DateTime.now(),
+      forecast: _forecast(daily),
     );
+  }
+
+  /// Constrói a lista dos dias seguintes. O índice 0 é hoje (já coberto
+  /// pela coluna "NOW"), por isso começamos no 1.
+  static List<DailyForecast> _forecast(Map<String, dynamic>? daily) {
+    if (daily == null) return const [];
+    final times = daily['time'];
+    final codes = daily['weather_code'];
+    final maxes = daily['temperature_2m_max'];
+    if (times is! List || codes is! List || maxes is! List) return const [];
+
+    var n = times.length;
+    if (codes.length < n) n = codes.length;
+    if (maxes.length < n) n = maxes.length;
+
+    final out = <DailyForecast>[];
+    for (var i = 1; i < n; i++) {
+      final t = times[i];
+      final c = codes[i];
+      final m = maxes[i];
+      if (t is! String || c is! num || m is! num) continue;
+      final date = DateTime.tryParse(t);
+      if (date == null) continue;
+      out.add(DailyForecast(
+        date: date,
+        weatherCode: c.toInt(),
+        tempMaxC: m.toDouble(),
+      ));
+    }
+    return out;
   }
 
   static DateTime? _firstDate(Object? list) {
