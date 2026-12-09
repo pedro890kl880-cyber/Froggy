@@ -62,17 +62,67 @@ class _WeatherOverlayState extends State<WeatherOverlay>
     return fmt.format(now);
   }
 
-  String get _date {
-    final now = widget.weather?.localTime ?? DateTime.now();
-    return DateFormat.MMMEd().format(now);
+  /// Dia da semana abreviado em maiúsculas (SEX, SAT, ...).
+  String _dayLabel(DateTime d) => DateFormat.E().format(d).toUpperCase();
+
+  /// Ícone para cada condição. Troca aqui por outros ícones/imagens se quiseres.
+  IconData _icon(WeatherCondition c, {bool night = false}) {
+    switch (c) {
+      case WeatherCondition.sunny:
+        return night ? Icons.nightlight_round : Icons.wb_sunny;
+      case WeatherCondition.cloudy:
+        return Icons.cloud;
+      case WeatherCondition.hazy:
+        return Icons.blur_on;
+      case WeatherCondition.rainy:
+        return Icons.water_drop;
+      case WeatherCondition.snowy:
+        return Icons.ac_unit;
+    }
   }
 
-  String _summary(WeatherData w) {
-    final s = widget.settings;
-    final hl = (w.tempMaxC != null && w.tempMinC != null)
-        ? ' · ↑${s.formatTemp(w.tempMaxC!)} ↓${s.formatTemp(w.tempMinC!)}'
-        : '';
-    return '${w.description}$hl';
+  /// Uma coluna: etiqueta em cima, ícone + temperatura ao lado, em baixo.
+  Widget _column({
+    required String label,
+    required IconData icon,
+    required String temp,
+    required Color color,
+    required double labelSize,
+    required double tempSize,
+    required List<Shadow>? shadow,
+  }) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            color: Colors.white70,
+            fontSize: labelSize,
+            fontWeight: FontWeight.w500,
+            shadows: shadow,
+          ),
+        ),
+        SizedBox(height: labelSize * 0.3),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: color, size: tempSize * 1.1, shadows: shadow),
+            SizedBox(width: tempSize * 0.25),
+            Text(
+              temp,
+              style: TextStyle(
+                color: color,
+                fontSize: tempSize,
+                fontWeight: FontWeight.w500,
+                shadows: shadow,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
   }
 
   @override
@@ -80,13 +130,11 @@ class _WeatherOverlayState extends State<WeatherOverlay>
     final s = widget.settings;
     final w = widget.weather;
     final showWeather = s.showWeather && w != null;
-    if (!s.showClock && !s.showDate && !showWeather) {
+    if (!s.showClock && !showWeather) {
       return const SizedBox.shrink();
     }
     final stale = w?.isStale ?? false;
     final tempColor = stale ? Colors.white.withValues(alpha: 0.6) : Colors.white;
-    final summaryColor =
-        stale ? Colors.white.withValues(alpha: 0.45) : Colors.white70;
     final shadow = s.textShadows;
     final tv =
         MediaQuery.navigationModeOf(context) == NavigationMode.directional;
@@ -98,71 +146,79 @@ class _WeatherOverlayState extends State<WeatherOverlay>
         final tempBase = (h * 0.075).clamp(16.0, tv ? 22.0 : 30.0);
         final timeSize = (h * 0.16).clamp(28.0, tv ? 46.0 : 72.0) * scale;
         final tempSize = tempBase * scale;
-        final summarySize = (tempBase * 0.7).clamp(12.0, 22.0) * scale;
+        final labelSize = (tempBase * 0.6).clamp(11.0, 18.0) * scale;
         final pad = (h * 0.06).clamp(16.0, tv ? 22.0 : 32.0);
+
+        final items = <Widget>[];
+
+        // Hora (esquerda).
+        if (s.showClock) {
+          items.add(
+            Text(
+              _time,
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: timeSize,
+                fontWeight: FontWeight.w300,
+                height: 1.0,
+                shadows: shadow,
+              ),
+            ),
+          );
+        }
+
+        // Colunas: NOW + próximos dias.
+        if (showWeather) {
+          final night = w.dayPart == DayPart.night;
+
+          items.add(
+            _column(
+              label: 'NOW',
+              icon: _icon(w.condition, night: night),
+              temp: s.formatTemp(w.temperatureC),
+              color: tempColor,
+              labelSize: labelSize,
+              tempSize: tempSize,
+              shadow: shadow,
+            ),
+          );
+
+          for (final d in w.forecast) {
+            items.add(
+              _column(
+                label: _dayLabel(d.date),
+                icon: _icon(d.condition),
+                temp: s.formatTemp(d.tempMaxC),
+                color: tempColor,
+                labelSize: labelSize,
+                tempSize: tempSize,
+                shadow: shadow,
+              ),
+            );
+          }
+        }
+
+        // Espaço entre os elementos.
+        final spaced = <Widget>[];
+        for (var i = 0; i < items.length; i++) {
+          if (i > 0) spaced.add(SizedBox(width: pad));
+          spaced.add(items[i]);
+        }
 
         return SafeArea(
           child: Align(
             alignment: Alignment.bottomLeft,
             child: Padding(
               padding: EdgeInsets.all(pad),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (s.showClock)
-                    Text(
-                      _time,
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: timeSize,
-                        fontWeight: FontWeight.w300,
-                        height: 1.0,
-                        shadows: shadow,
-                      ),
-                    ),
-                  if (s.showDate)
-                    Padding(
-                      padding: EdgeInsets.only(
-                          top: s.showClock ? pad * 0.15 : 0),
-                      child: Text(
-                        _date,
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: tempSize,
-                          fontWeight: FontWeight.w400,
-                          shadows: shadow,
-                        ),
-                      ),
-                    ),
-                  if (showWeather)
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.baseline,
-                      textBaseline: TextBaseline.alphabetic,
-                      children: [
-                        Text(
-                          s.formatTempWithUnit(w.temperatureC),
-                          style: TextStyle(
-                            color: tempColor,
-                            fontSize: tempSize,
-                            fontWeight: FontWeight.w500,
-                            shadows: shadow,
-                          ),
-                        ),
-                        SizedBox(width: pad * 0.4),
-                        Text(
-                          _summary(w),
-                          style: TextStyle(
-                            color: summaryColor,
-                            fontSize: summarySize,
-                            fontWeight: FontWeight.w400,
-                            shadows: shadow,
-                          ),
-                        ),
-                      ],
-                    ),
-                ],
+              // FittedBox encolhe tudo se o ecrã for estreito (telemóvel em pé).
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.bottomLeft,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: spaced,
+                ),
               ),
             ),
           ),
